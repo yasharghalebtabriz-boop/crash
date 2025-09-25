@@ -1,0 +1,74 @@
+import streamlit as st
+import numpy as np
+import matplotlib.pyplot as plt
+import sqlite3
+from sklearn.ensemble import RandomForestRegressor
+
+# تابع ساخت دیتابیس
+def init_db():
+    conn = sqlite3.connect("multipliers.db")
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS multipliers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            value REAL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+# ذخیره در دیتابیس
+def save_to_db(multipliers):
+    conn = sqlite3.connect("multipliers.db")
+    cursor = conn.cursor()
+    for value in multipliers:
+        cursor.execute("INSERT INTO multipliers (value) VALUES (?)", (value,))
+    conn.commit()
+    conn.close()
+
+# بارگذاری تاریخچه
+def load_history():
+    conn = sqlite3.connect("multipliers.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM multipliers")
+    data = cursor.fetchall()
+    conn.close()
+    return [row[0] for row in data]
+
+# اجرای اپ
+init_db()
+st.title("تحلیل و پیش‌بینی ضریب انفجار")
+
+user_input = st.text_input("🔢 ضریب‌های قبلی رو وارد کن (مثال: 1.2, 2.5, 1.8):")
+
+if user_input:
+    try:
+        multipliers = [float(x.strip()) for x in user_input.split(",")]
+        rounds = np.array(range(len(multipliers))).reshape(-1, 1)
+        next_round = np.array([[len(multipliers)]])
+
+        model = RandomForestRegressor(n_estimators=100, random_state=42)
+        model.fit(rounds, multipliers)
+        predicted = model.predict(next_round)[0]
+
+        st.success(f"✅ حدس ضریب دور بعدی: {round(predicted, 2)}")
+
+        save_to_db(multipliers)
+        st.info("📁 ضریب‌ها در دیتابیس ذخیره شدند.")
+
+        # نمودار
+        plt.plot(range(1, len(multipliers)+1), multipliers, marker='o', label='ضریب‌های قبلی')
+        plt.plot(len(multipliers)+1, predicted, marker='x', color='red', label='پیش‌بینی بعدی')
+        plt.xlabel("شماره دور")
+        plt.ylabel("ضریب")
+        plt.title("نمودار ضریب‌ها")
+        plt.legend()
+        st.pyplot(plt)
+
+    except:
+        st.error("❌ لطفاً فقط عدد وارد کن، جداشده با کاما.")
+
+if st.button("📜 نمایش تاریخچه از دیتابیس"):
+    history = load_history()
+    st.write("🔍 تاریخچه ضریب‌ها:")
+    st.write(history)
